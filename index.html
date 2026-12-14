@@ -1,0 +1,1883 @@
+<!DOCTYPE html>
+<html lang="id" class="">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Absensi Sholat Berbasis Wajah — InsightFace & Supabase</title>
+  <!-- Memuat Tailwind CSS dan font Inter -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    // Konfigurasi Tailwind untuk mendukung mode gelap berbasis class 'dark' serta palet emerald/teal
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#ecfdf5',
+              100: '#d1fae5',
+              500: '#10b981',
+              600: '#059669',
+              700: '#047857',
+              800: '#065f46',
+              900: '#064e3b',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    /* Transisi halus untuk elemen UI dan indikator visual */
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.65; transform: scale(1.06); }
+    }
+
+    .animate-pulse-soft {
+      animation: pulseSoft 2s infinite ease-in-out;
+    }
+
+    /* Sembunyikan scrollbar horizontal pada tab list di layar kecil */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200 antialiased">
+  <!-- Kontainer Utama -->
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7">
+
+    <!-- Header Aplikasi -->
+    <header class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
+      <div class="flex items-start sm:items-center gap-3.5">
+        <!-- Ikon geometris islami-modern sederhana -->
+        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white flex items-center justify-center shadow-md shadow-emerald-600/20 shrink-0">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+              Absensi Sholat Berbasis Wajah
+            </h1>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+              InsightFace • Supabase
+            </span>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+            Verifikasi wajah santri real-time &amp; pencatatan waktu sholat otomatis (WIB)
+          </p>
+        </div>
+      </div>
+
+      <!-- Jam WIB Live & Tombol Mode Gelap -->
+      <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2.5">
+        <div class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <span class="w-2 h-2 rounded-full bg-teal-500 animate-pulse-soft"></span>
+          <div class="text-xs sm:text-sm">
+            <span class="text-slate-500 dark:text-slate-400 mr-1">WIB:</span>
+            <span id="liveWibClock" class="font-semibold tabular-nums text-slate-900 dark:text-white">--:--:--</span>
+            <span id="suggestedPrayerBadge" class="ml-1.5 px-2 py-0.5 rounded-md text-xs font-medium bg-teal-50 text-teal-700 dark:bg-teal-950 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
+              Saran: --
+            </span>
+          </div>
+        </div>
+
+        <button
+          id="themeToggleBtn"
+          type="button"
+          class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition shadow-sm"
+          aria-label="Ganti mode gelap atau terang"
+        >
+          <span id="themeIcon" class="w-4 h-4 flex items-center justify-center">🌙</span>
+          <span id="themeLabel">Mode Gelap</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Panel Status Koneksi & Pengaturan API -->
+    <section aria-label="Status Koneksi dan Pengaturan API" class="mt-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+        <!-- Indikator Status Backend & Santri -->
+        <div class="lg:col-span-5 flex flex-wrap items-center gap-3">
+          <div class="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80">
+            <span id="backendStatusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+            <div>
+              <div class="text-[11px] uppercase tracking-wider font-semibold text-slate-400 dark:text-slate-500">Backend API</div>
+              <div id="backendStatusText" class="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200">Memeriksa...</div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80">
+            <div class="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 flex items-center justify-center text-xs font-bold">
+              👥
+            </div>
+            <div>
+              <div class="text-[11px] uppercase tracking-wider font-semibold text-slate-400 dark:text-slate-500">Santri Terdaftar</div>
+              <div id="santriCountText" class="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200">- data</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pengaturan Base URL & Tombol Refresh -->
+        <div class="lg:col-span-7 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <div class="flex-1">
+            <label for="apiUrlInput" class="sr-only">URL Backend FastAPI</label>
+            <div class="relative flex items-center">
+              <span class="pl-3 pr-2 text-xs font-medium text-slate-400 select-none">API URL</span>
+              <input
+                id="apiUrlInput"
+                type="url"
+                value="http://localhost:8000"
+                placeholder="http://localhost:8000"
+                class="w-full py-2 pr-3 pl-1 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500"
+              />
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button
+              id="saveApiUrlBtn"
+              type="button"
+              class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-900 dark:bg-emerald-600 text-white hover:bg-slate-800 dark:hover:bg-emerald-500 transition shadow-sm whitespace-nowrap"
+            >
+              Simpan URL
+            </button>
+            <button
+              id="refreshStatusBtn"
+              type="button"
+              class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/70 transition whitespace-nowrap"
+            >
+              <svg id="refreshIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              <span>Refresh</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Banner Peringatan / Panduan Error Informasional -->
+      <div id="globalAlertBox" class="hidden mt-4 rounded-xl border p-3.5 text-xs sm:text-sm"></div>
+    </section>
+
+    <!-- Navigasi Tab Utama -->
+    <nav aria-label="Mode Aplikasi" class="mt-6">
+      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        <button
+          id="tabBtnAbsensi"
+          type="button"
+          data-tab="absensi"
+          class="tab-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-emerald-600 text-white shadow-sm shadow-emerald-600/20 transition whitespace-nowrap"
+        >
+          <span>📷</span>
+          <span>Absensi Wajah</span>
+        </button>
+        <button
+          id="tabBtnEnroll"
+          type="button"
+          data-tab="enroll"
+          class="tab-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition whitespace-nowrap"
+        >
+          <span>🪪</span>
+          <span>Enroll Wajah Santri</span>
+        </button>
+        <button
+          id="tabBtnSantri"
+          type="button"
+          data-tab="santri"
+          class="tab-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition whitespace-nowrap"
+        >
+          <span>📋</span>
+          <span>Daftar Santri</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- ========================================================= -->
+    <!-- TAB 1: ABSENSI WAJAH (KIOSK / KAMERA & UPLOAD)            -->
+    <!-- ========================================================= -->
+    <main id="tabPanelAbsensi" class="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Kolom Kiri: Input Foto (Kamera / Upload) & Waktu Sholat -->
+      <section class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-6 space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900 dark:text-white">Verifikasi Wajah Absensi</h2>
+            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              Pilih waktu sholat lalu ambil gambar dari kamera atau unggah foto wajah.
+            </p>
+          </div>
+
+          <!-- Pilihan Waktu Sholat -->
+          <div class="w-full sm:w-48">
+            <label for="waktuSholatSelect" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+              Waktu Sholat
+            </label>
+            <select
+              id="waktuSholatSelect"
+              class="w-full px-3 py-2 rounded-xl text-sm font-medium bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500"
+            >
+              <option value="Subuh">Subuh</option>
+              <option value="Dzuhur">Dzuhur</option>
+              <option value="Ashar">Ashar</option>
+              <option value="Maghrib">Maghrib</option>
+              <option value="Isya">Isya</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Switch Mode Sumber Gambar: Kamera vs Upload -->
+        <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+          <button
+            id="absensiSourceCameraBtn"
+            type="button"
+            class="py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-sm transition"
+          >
+            🎥 Kamera Webcam
+          </button>
+          <button
+            id="absensiSourceUploadBtn"
+            type="button"
+            class="py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition"
+          >
+            📁 Upload File Foto
+          </button>
+        </div>
+
+        <!-- Area Kamera Webcam Absensi -->
+        <div id="absensiCameraBox" class="space-y-3">
+          <div class="relative aspect-video w-full rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center">
+            <video id="absensiVideo" autoplay playsinline muted class="w-full h-full object-cover hidden"></video>
+            <canvas id="absensiCaptureCanvas" class="hidden"></canvas>
+            <img id="absensiCapturedPreview" alt="Hasil tangkapan kamera absensi" class="w-full h-full object-cover hidden" />
+
+            <!-- Panduan bingkai wajah ringan -->
+            <div id="absensiFrameGuide" class="pointer-events-none absolute inset-0 flex items-center justify-center hidden">
+              <div class="w-44 h-56 sm:w-52 sm:h-64 rounded-[45%] border-2 border-dashed border-emerald-400/75 shadow-[0_0_0_9999px_rgba(2,6,23,0.25)]"></div>
+            </div>
+
+            <!-- Placeholder saat kamera mati -->
+            <div id="absensiCameraPlaceholder" class="text-center p-6 space-y-2">
+              <div class="text-3xl">📸</div>
+              <p class="text-sm font-medium text-slate-300">Kamera belum aktif</p>
+              <p class="text-xs text-slate-400 max-w-xs mx-auto">
+                Klik tombol <strong>Nyalakan Kamera</strong> untuk memulai pratinjau langsung.
+              </p>
+            </div>
+          </div>
+
+          <!-- Kontrol Kamera & Auto-Capture -->
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                id="startAbsensiCamBtn"
+                type="button"
+                class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-teal-600 hover:bg-teal-700 text-white transition shadow-sm"
+              >
+                Nyalakan Kamera
+              </button>
+              <button
+                id="snapAbsensiCamBtn"
+                type="button"
+                disabled
+                class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white transition shadow-sm"
+              >
+                Ambil Foto
+              </button>
+              <button
+                id="retakeAbsensiCamBtn"
+                type="button"
+                class="hidden px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-700 transition"
+              >
+                Ulangi Foto
+              </button>
+              <button
+                id="stopAbsensiCamBtn"
+                type="button"
+                disabled
+                class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-40 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+              >
+                Matikan
+              </button>
+            </div>
+
+            <!-- Toggle Auto-Capture (opsional untuk mode kiosk) -->
+            <label class="inline-flex items-center gap-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+              <input
+                id="autoCaptureToggle"
+                type="checkbox"
+                class="w-4 h-4 rounded accent-emerald-600 cursor-pointer"
+              />
+              <span>Auto-capture tiap 4 detik</span>
+            </label>
+          </div>
+          <p id="autoCaptureStatus" class="text-xs text-emerald-600 dark:text-emerald-400 hidden"></p>
+        </div>
+
+        <!-- Area Upload File Foto Absensi -->
+        <div id="absensiUploadBox" class="hidden space-y-3">
+          <div
+            id="absensiDropZone"
+            class="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 dark:hover:border-emerald-500 rounded-2xl p-6 text-center transition cursor-pointer bg-slate-50/60 dark:bg-slate-800/40"
+          >
+            <input id="absensiFileInput" type="file" accept="image/*" class="hidden" />
+            <div class="space-y-1.5">
+              <div class="text-3xl">🖼️</div>
+              <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                Klik untuk memilih foto atau seret &amp; lepas gambar ke sini
+              </p>
+              <p class="text-xs text-slate-500 dark:text-slate-400">
+                Format JPG, PNG, atau WEBP • Pastikan wajah terlihat jelas dan menghadap kamera
+              </p>
+            </div>
+          </div>
+
+          <div id="absensiUploadPreviewWrap" class="hidden relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 max-h-72 flex items-center justify-center">
+            <img id="absensiUploadPreview" alt="Pratinjau foto absensi" class="max-h-72 w-auto object-contain" />
+            <button
+              id="clearAbsensiUploadBtn"
+              type="button"
+              class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-900/80 text-white hover:bg-slate-900 transition"
+            >
+              Hapus
+            </button>
+          </div>
+        </div>
+
+        <!-- Tombol Kirim Absensi -->
+        <div class="pt-1">
+          <button
+            id="submitAbsensiBtn"
+            type="button"
+            class="w-full py-3 px-5 rounded-xl text-sm sm:text-base font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-md shadow-emerald-600/20 transition flex items-center justify-center gap-2"
+          >
+            <span id="submitAbsensiSpinner" class="hidden w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+            <span id="submitAbsensiText">Kirim &amp; Verifikasi Absensi</span>
+          </button>
+        </div>
+
+        <!-- Pesan Error Khusus Absensi -->
+        <div id="absensiLocalError" class="hidden rounded-xl border p-3.5 text-xs sm:text-sm"></div>
+      </section>
+
+      <!-- Kolom Kanan: Kartu Hasil Verifikasi & Riwayat Sesi Lokal -->
+      <section class="lg:col-span-5 space-y-6">
+        <!-- Kartu Hasil Absensi -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Hasil Verifikasi</h2>
+            <span class="text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+              Threshold ≥ 0.52
+            </span>
+          </div>
+
+          <!-- Keadaan Awal Sebelum Ada Hasil -->
+          <div id="absensiResultEmpty" class="rounded-xl border border-dashed border-slate-200 dark:border-slate-800 p-6 text-center space-y-1.5">
+            <div class="text-2xl">🕌</div>
+            <p class="text-sm font-medium text-slate-600 dark:text-slate-300">Belum ada verifikasi pada sesi ini</p>
+            <p class="text-xs text-slate-400">Hasil pencocokan wajah, skor similarity, dan status tercatat akan tampil di sini.</p>
+          </div>
+
+          <!-- Kartu Hasil Terisi -->
+          <div id="absensiResultCard" class="hidden rounded-2xl border p-4 sm:p-5 space-y-3.5 transition-all">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <span id="resultStatusBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold">
+                  STATUS
+                </span>
+                <h3 id="resultSantriName" class="text-lg font-bold text-slate-900 dark:text-white mt-1.5">-</h3>
+                <p id="resultSantriMeta" class="text-xs text-slate-500 dark:text-slate-400">ID: -</p>
+              </div>
+              <div class="text-right">
+                <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Similarity</div>
+                <div id="resultSimilarityScore" class="text-xl font-bold tabular-nums text-slate-900 dark:text-white">-</div>
+              </div>
+            </div>
+
+            <!-- Bar Visual Similarity vs Ambang Batas 0.52 -->
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                <span>0.00</span>
+                <span>Ambang Batas: 0.52</span>
+                <span>1.00</span>
+              </div>
+              <div class="relative h-2.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div id="resultSimilarityBar" class="h-full rounded-full bg-emerald-500 transition-all duration-300" style="width: 0%"></div>
+                <!-- Garis penanda 52% -->
+                <div class="absolute top-0 bottom-0 w-0.5 bg-slate-900/60 dark:bg-white/70" style="left: 52%" title="Ambang batas 0.52"></div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 pt-1 text-xs">
+              <div class="p-2.5 rounded-xl bg-white/70 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">
+                <div class="text-slate-400">Waktu Sholat</div>
+                <div id="resultWaktuSholat" class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5">-</div>
+              </div>
+              <div class="p-2.5 rounded-xl bg-white/70 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">
+                <div class="text-slate-400">Waktu Catat (WIB)</div>
+                <div id="resultTimestampWib" class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5 tabular-nums">-</div>
+              </div>
+            </div>
+
+            <p id="resultMessageText" class="text-xs sm:text-sm font-medium leading-relaxed"></p>
+          </div>
+        </div>
+
+        <!-- Riwayat Absensi Sesi Lokal -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-6">
+          <div class="flex items-center justify-between mb-3.5">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Riwayat Sesi Ini</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Log lokal browser untuk pemantauan cepat</p>
+            </div>
+            <button
+              id="clearHistoryBtn"
+              type="button"
+              class="text-xs font-semibold text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 transition"
+            >
+              Bersihkan
+            </button>
+          </div>
+
+          <div id="sessionHistoryList" class="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+            <div id="sessionHistoryEmpty" class="text-xs text-slate-400 text-center py-6 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
+              Belum ada riwayat absensi pada sesi ini.
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ========================================================= -->
+    <!-- TAB 2: ENROLL WAJAH SANTRI                                -->
+    <!-- ========================================================= -->
+    <section id="tabPanelEnroll" class="hidden mt-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-6">
+      <div class="max-w-4xl mx-auto space-y-6">
+        <div>
+          <h2 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">Enroll / Daftarkan Wajah Santri</h2>
+          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+            Pilih santri terlebih dahulu, lalu unggah 1–3 foto wajah yang jelas atau ambil langsung menggunakan kamera.
+          </p>
+        </div>
+
+        <!-- Langkah 1: Pilih Santri dengan Pencarian Cepat -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800">
+          <div>
+            <label for="enrollSearchInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+              Cari Santri (Nama atau ID)
+            </label>
+            <input
+              id="enrollSearchInput"
+              type="text"
+              placeholder="Ketik nama atau ID santri..."
+              class="w-full px-3.5 py-2 rounded-xl text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500"
+            />
+          </div>
+
+          <div>
+            <label for="enrollSantriSelect" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+              Pilih Santri Target (`santri_id`)
+            </label>
+            <select
+              id="enrollSantriSelect"
+              class="w-full px-3.5 py-2 rounded-xl text-sm font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500"
+            >
+              <option value="">-- Memuat daftar santri... --</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Langkah 2: Ambil dari Kamera atau Pilih 1-3 File Foto -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Sub-panel Kamera Enroll -->
+          <div class="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100">🎥 Ambil Foto dari Kamera</h3>
+              <span class="text-[11px] text-slate-400">Maks. 3 foto</span>
+            </div>
+
+            <div class="relative aspect-video rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center">
+              <video id="enrollVideo" autoplay playsinline muted class="w-full h-full object-cover hidden"></video>
+              <canvas id="enrollCaptureCanvas" class="hidden"></canvas>
+              <div id="enrollCamPlaceholder" class="text-center p-4 space-y-1">
+                <div class="text-2xl">📷</div>
+                <p class="text-xs text-slate-400">Kamera enroll belum aktif</p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              <button
+                id="startEnrollCamBtn"
+                type="button"
+                class="px-3 py-2 rounded-xl text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white transition"
+              >
+                Nyalakan Kamera
+              </button>
+              <button
+                id="snapEnrollCamBtn"
+                type="button"
+                disabled
+                class="px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white transition"
+              >
+                Tambah Foto (Maks. 3)
+              </button>
+              <button
+                id="stopEnrollCamBtn"
+                type="button"
+                disabled
+                class="px-3 py-2 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-40 transition"
+              >
+                Matikan
+              </button>
+            </div>
+          </div>
+
+          <!-- Sub-panel Pilih File Foto Enroll -->
+          <div class="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100">📁 Pilih 1–3 File Foto Wajah</h3>
+              <span id="enrollSelectedCountBadge" class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">0 / 3 dipilih</span>
+            </div>
+
+            <div
+              id="enrollDropZone"
+              class="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 rounded-xl p-4 text-center cursor-pointer bg-slate-50/60 dark:bg-slate-800/40 transition"
+            >
+              <input id="enrollFileInput" type="file" accept="image/*" multiple class="hidden" />
+              <p class="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200">
+                Klik untuk pilih foto (1–3 file) atau seret ke sini
+              </p>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                Variasi sudut wajah ringan membantu akurasi pengenalan
+              </p>
+            </div>
+
+            <!-- Daftar Pratinjau Foto Enroll Terpilih -->
+            <div id="enrollPreviewGrid" class="grid grid-cols-3 gap-2.5 min-h-[96px]">
+              <div class="col-span-3 flex items-center justify-center text-xs text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl py-6">
+                Belum ada foto dipilih
+              </div>
+            </div>
+
+            <div class="flex justify-end">
+              <button
+                id="clearEnrollFilesBtn"
+                type="button"
+                class="text-xs font-semibold text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 transition"
+              >
+                Kosongkan Semua Foto
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tombol Submit Enroll -->
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2">
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            Endpoint: <code class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800">POST /santri/&lt;santri_id&gt;/enroll</code>
+          </p>
+          <button
+            id="submitEnrollBtn"
+            type="button"
+            class="py-2.5 px-6 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm transition inline-flex items-center justify-center gap-2"
+          >
+            <span id="submitEnrollSpinner" class="hidden w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+            <span>Simpan Embedding Wajah</span>
+          </button>
+        </div>
+
+        <!-- Pesan Error / Ringkasan Hasil Enroll -->
+        <div id="enrollLocalError" class="hidden rounded-xl border p-3.5 text-xs sm:text-sm"></div>
+        <div id="enrollResultBox" class="hidden rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 sm:p-5 space-y-2">
+          <div class="flex items-center gap-2 text-emerald-800 dark:text-emerald-300 font-bold text-sm sm:text-base">
+            <span>✅</span>
+            <span id="enrollResultTitle">Pendaftaran Wajah Berhasil</span>
+          </div>
+          <p id="enrollResultDesc" class="text-xs sm:text-sm text-emerald-900/90 dark:text-emerald-200/90"></p>
+          <pre id="enrollResultRaw" class="mt-2 p-3 rounded-xl bg-slate-900 text-emerald-300 text-xs overflow-x-auto"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 3: DAFTAR SANTRI                                      -->
+    <!-- ========================================================= -->
+    <section id="tabPanelSantri" class="hidden mt-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-6 space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">Daftar Santri Terdaftar</h2>
+          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            Data diambil langsung dari <code class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800">GET /santri</code>. Klik <strong>Enroll Wajah</strong> untuk mendaftarkan wajah santri.
+          </p>
+        </div>
+
+        <div class="w-full sm:w-72">
+          <label for="santriTableSearch" class="sr-only">Cari santri</label>
+          <input
+            id="santriTableSearch"
+            type="text"
+            placeholder="Cari nama atau ID santri..."
+            class="w-full px-3.5 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500"
+          />
+        </div>
+      </div>
+
+      <div id="santriTableError" class="hidden rounded-xl border p-3.5 text-xs sm:text-sm"></div>
+
+      <!-- Tabel Responsif (Desktop & Tablet) -->
+      <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+        <table class="min-w-full divide-y divide-slate-200 dark:divide-slate-800 text-left text-sm">
+          <thead class="bg-slate-50 dark:bg-slate-800/70 text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <tr>
+              <th class="py-3 px-4 font-semibold">ID Santri</th>
+              <th class="py-3 px-4 font-semibold">Nama Santri</th>
+              <th class="py-3 px-4 font-semibold">Informasi Tambahan</th>
+              <th class="py-3 px-4 font-semibold text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="santriTableBody" class="divide-y divide-slate-100 dark:divide-slate-800/80 bg-white dark:bg-slate-900">
+            <tr>
+              <td colspan="4" class="py-8 px-4 text-center text-xs sm:text-sm text-slate-400">
+                Memuat data santri...
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- =========================================================== -->
+  <!-- JAVASCRIPT APLIKASI                                         -->
+  <!-- =========================================================== -->
+  <script>
+    /**
+     * Konstanta & Penyimpanan State Aplikasi
+     */
+    const STORAGE_KEYS = {
+      API_URL: 'absensi_wajah_api_url_v1',
+      THEME: 'absensi_wajah_theme_v1',
+      HISTORY: 'absensi_wajah_session_history_v1',
+    };
+
+    const DEFAULT_API_URL = 'http://localhost:8000';
+    const SIMILARITY_THRESHOLD = 0.52;
+
+    const state = {
+      apiUrl: DEFAULT_API_URL,
+      activeTab: 'absensi',
+      santriList: [],
+      absensiFile: null, // File atau Blob hasil kamera/upload
+      enrollFiles: [], // Array maksimal 3 File/Blob untuk enroll
+      absensiStream: null,
+      enrollStream: null,
+      autoCaptureTimer: null,
+      sessionHistory: [],
+    };
+
+    /**
+     * Utilitas DOM & Format Waktu WIB
+     */
+    const $ = (id) => document.getElementById(id);
+
+    function normalizeBaseUrl(raw) {
+      const trimmed = (raw || '').trim();
+      if (!trimmed) return DEFAULT_API_URL;
+      return trimmed.replace(/\/+$/, '');
+    }
+
+    function getNowWibParts() {
+      const now = new Date();
+      const timeStr = new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      }).format(now);
+
+      const hourPart = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Jakarta',
+        hour: 'numeric',
+        minute: 'numeric',
+        hour12: false,
+      }).formatToParts(now);
+
+      const hour = Number(hourPart.find((p) => p.type === 'hour')?.value ?? 0);
+      const minute = Number(hourPart.find((p) => p.type === 'minute')?.value ?? 0);
+      const totalMinutes = hour * 60 + minute;
+
+      return { now, timeStr, totalMinutes };
+    }
+
+    /**
+     * Menyarankan waktu sholat terdekat berdasarkan jam WIB (Asia/Jakarta)
+     */
+    function suggestPrayerTimeWib(totalMinutes) {
+      // Rentang perkiraan praktis waktu sholat harian WIB:
+      // Subuh: 04:00 - 06:30 (240 - 390)
+      // Dzuhur: 11:15 - 14:45 (675 - 885)
+      // Ashar: 14:46 - 17:30 (886 - 1050)
+      // Maghrib: 17:31 - 19:00 (1051 - 1140)
+      // Isya: 19:01 - 03:59 (sisanya)
+      if (totalMinutes >= 240 && totalMinutes <= 390) return 'Subuh';
+      if (totalMinutes >= 675 && totalMinutes <= 885) return 'Dzuhur';
+      if (totalMinutes >= 886 && totalMinutes <= 1050) return 'Ashar';
+      if (totalMinutes >= 1051 && totalMinutes <= 1140) return 'Maghrib';
+      return 'Isya';
+    }
+
+    function updateLiveClockAndSuggestion() {
+      const { timeStr, totalMinutes } = getNowWibParts();
+      const suggested = suggestPrayerTimeWib(totalMinutes);
+
+      $('liveWibClock').textContent = `${timeStr} WIB`;
+      $('suggestedPrayerBadge').textContent = `Saran: ${suggested}`;
+    }
+
+    /**
+     * Manajemen Tema (Light / Dark)
+     */
+    function applyTheme(theme) {
+      const isDark = theme === 'dark';
+      document.documentElement.classList.toggle('dark', isDark);
+      $('themeIcon').textContent = isDark ? '☀️' : '🌙';
+      $('themeLabel').textContent = isDark ? 'Mode Terang' : 'Mode Gelap';
+      try {
+        localStorage.setItem(STORAGE_KEYS.THEME, isDark ? 'dark' : 'light');
+      } catch (_) {
+        // Abaikan jika penyimpanan lokal diblokir
+      }
+    }
+
+    function initTheme() {
+      let saved = null;
+      try {
+        saved = localStorage.getItem(STORAGE_KEYS.THEME);
+      } catch (_) {}
+
+      if (saved === 'dark' || saved === 'light') {
+        applyTheme(saved);
+      } else {
+        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        applyTheme(prefersDark ? 'dark' : 'light');
+      }
+    }
+
+    /**
+     * Penanganan Error yang Informatif (CORS, Koneksi, Wajah, dll.)
+     */
+    function buildFriendlyErrorMessage(err, contextLabel = 'permintaan') {
+      const rawMsg = err?.message || String(err || 'Terjadi kesalahan tidak diketahui');
+      const lower = rawMsg.toLowerCase();
+
+      // Kasus TypeError: Failed to fetch umumnya menandakan server mati atau diblokir CORS
+      if (
+        lower.includes('failed to fetch') ||
+        lower.includes('networkerror') ||
+        lower.includes('load failed') ||
+        lower.includes('cors')
+      ) {
+        const isFileProtocol = window.location.protocol === 'file:';
+        return {
+          title: 'Gagal Terhubung ke Backend / Kemungkinan Terblokir CORS',
+          detail: `Tidak dapat menjangkau ${state.apiUrl} saat melakukan ${contextLabel}.`,
+          tips: [
+            'Pastikan server FastAPI (Uvicorn) sedang berjalan dan URL API sudah sesuai.',
+            isFileProtocol
+              ? 'Anda membuka file HTML langsung (file://). Jika muncul blokir CORS di browser, jalankan web lewat server lokal (mis. python -m http.server) atau aktifkan CORSMiddleware pada FastAPI.'
+              : 'Periksa apakah CORSMiddleware sudah diaktifkan di backend FastAPI untuk mengizinkan origin browser ini.',
+          ],
+        };
+      }
+
+      if (lower.includes('notallowederror') || lower.includes('permission denied')) {
+        return {
+          title: 'Akses Kamera Ditolak oleh Browser',
+          detail: 'Izin kamera belum diberikan atau diblokir pada pengaturan situs browser.',
+          tips: [
+            'Klik ikon gembok / izin di bilah alamat browser dan izinkan akses Camera.',
+            'Pastikan kamera tidak sedang dipakai aplikasi lain, atau gunakan mode Upload File Foto.',
+          ],
+        };
+      }
+
+      if (lower.includes('notfounderror') || lower.includes('requested device not found')) {
+        return {
+          title: 'Perangkat Kamera Tidak Ditemukan',
+          detail: 'Tidak ada webcam yang terdeteksi pada perangkat ini.',
+          tips: [
+            'Periksa koneksi webcam/kamera internal, atau beralih ke tab/mode Upload File Foto.',
+          ],
+        };
+      }
+
+      if (lower.includes('no face') || lower.includes('wajah tidak terdeteksi') || lower.includes('face not detected')) {
+        return {
+          title: 'Wajah Tidak Terdeteksi pada Foto',
+          detail: rawMsg,
+          tips: [
+            'Arahkan wajah lurus ke kamera dengan pencahayaan merata dan tidak terlalu gelap.',
+            'Pastikan wajah tidak tertutup masker/tangan dan jaraknya cukup dekat.',
+          ],
+        };
+      }
+
+      return {
+        title: `Gagal Melakukan ${contextLabel}`,
+        detail: rawMsg,
+        tips: [
+          'Periksa respons detail dari server atau coba muat ulang status koneksi.',
+        ],
+      };
+    }
+
+    function renderAlertBox(elementId, errorObj, variant = 'error') {
+      const el = $(elementId);
+      if (!errorObj) {
+        el.className = 'hidden mt-4 rounded-xl border p-3.5 text-xs sm:text-sm';
+        el.innerHTML = '';
+        return;
+      }
+
+      const styles = {
+        error: 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/80 text-rose-800 dark:text-rose-200',
+        warning: 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800/80 text-amber-800 dark:text-amber-200',
+        info: 'bg-sky-50 dark:bg-sky-950/50 border-sky-200 dark:border-sky-800/80 text-sky-800 dark:text-sky-200',
+      };
+
+      const tipsHtml = Array.isArray(errorObj.tips) && errorObj.tips.length
+        ? `<ul class="mt-2 list-disc list-inside space-y-1 text-xs opacity-90">${errorObj.tips.map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ul>`
+        : '';
+
+      el.className = `mt-4 rounded-xl border p-3.5 text-xs sm:text-sm ${styles[variant] || styles.error}`;
+      el.innerHTML = `
+        <div class="font-bold">${escapeHtml(errorObj.title)}</div>
+        <div class="mt-0.5">${escapeHtml(errorObj.detail)}</div>
+        ${tipsHtml}
+      `;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    /**
+     * Komunikasi ke Backend FastAPI
+     */
+    async function checkBackendHealth() {
+      const url = `${state.apiUrl}/`;
+      const res = await fetch(url, { method: 'GET' });
+      if (!res.ok) {
+        const txt = await res.text().catch(() => '');
+        throw new Error(`Health check mengembalikan HTTP ${res.status}: ${txt || res.statusText}`);
+      }
+      return await res.json().catch(() => ({ status: 'ok' }));
+    }
+
+    async function fetchSantriList() {
+      const url = `${state.apiUrl}/santri`;
+      const res = await fetch(url, { method: 'GET' });
+      if (!res.ok) {
+        const txt = await res.text().catch(() => '');
+        throw new Error(`GET /santri gagal (HTTP ${res.status}): ${txt || res.statusText}`);
+      }
+      const data = await res.json();
+      if (Array.isArray(data)) return data;
+      if (Array.isArray(data?.data)) return data.data;
+      if (Array.isArray(data?.santri)) return data.santri;
+      return [];
+    }
+
+    function extractSantriId(item, index = 0) {
+      if (item === null || item === undefined) return String(index + 1);
+      if (typeof item === 'string' || typeof item === 'number') return String(item);
+      return String(
+        item.ID ?? item.id ?? item.santri_id ?? item.uuid ?? item.kode ?? index + 1
+      );
+    }
+
+    function extractSantriName(item) {
+      if (!item || typeof item !== 'object') return 'Santri';
+      return String(
+        item.Nama ?? item.nama ?? item.nama_santri ?? item.full_name ?? item.name ?? 'Tanpa Nama'
+      );
+    }
+
+    function extractSantriMeta(item) {
+      if (!item || typeof item !== 'object') return '-';
+      const skipKeys = new Set(['ID', 'id', 'santri_id', 'Nama', 'nama', 'nama_santri', 'embedding', 'face_embeddings']);
+      const parts = [];
+      for (const [key, val] of Object.entries(item)) {
+        if (skipKeys.has(key)) continue;
+        if (val !== null && val !== undefined && String(val).trim() !== '' && typeof val !== 'object') {
+          parts.push(`${key}: ${val}`);
+        }
+      }
+      return parts.length ? parts.join(' • ') : '-';
+    }
+
+    async function refreshAllStatusAndSantri(preselectSantriId = '') {
+      $('refreshIcon').classList.add('animate-spin');
+      $('backendStatusDot').className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+      $('backendStatusText').textContent = 'Memeriksa...';
+      renderAlertBox('globalAlertBox', null);
+      renderAlertBox('santriTableError', null);
+
+      try {
+        await checkBackendHealth();
+        $('backendStatusDot').className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
+        $('backendStatusText').textContent = 'Terhubung';
+
+        const list = await fetchSantriList();
+        state.santriList = list;
+        $('santriCountText').textContent = `${list.length} santri`;
+
+        populateEnrollSantriSelect(preselectSantriId);
+        renderSantriTable();
+      } catch (err) {
+        $('backendStatusDot').className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
+        $('backendStatusText').textContent = 'Terputus / Error';
+        $('santriCountText').textContent = '- data';
+
+        const friendly = buildFriendlyErrorMessage(err, 'pemeriksaan status & daftar santri');
+        renderAlertBox('globalAlertBox', friendly, 'error');
+        renderAlertBox('santriTableError', friendly, 'error');
+        $('santriTableBody').innerHTML = `
+          <tr>
+            <td colspan="4" class="py-8 px-4 text-center text-xs sm:text-sm text-rose-600 dark:text-rose-400">
+              Gagal memuat data santri. Periksa koneksi backend di atas.
+            </td>
+          </tr>
+        `;
+      } finally {
+        $('refreshIcon').classList.remove('animate-spin');
+      }
+    }
+
+    /**
+     * Navigasi Tab
+     */
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+
+      const panels = {
+        absensi: $('tabPanelAbsensi'),
+        enroll: $('tabPanelEnroll'),
+        santri: $('tabPanelSantri'),
+      };
+
+      const buttons = {
+        absensi: $('tabBtnAbsensi'),
+        enroll: $('tabBtnEnroll'),
+        santri: $('tabBtnSantri'),
+      };
+
+      for (const key of Object.keys(panels)) {
+        const active = key === tabName;
+        panels[key].classList.toggle('hidden', !active);
+
+        if (active) {
+          buttons[key].className =
+            'tab-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-emerald-600 text-white shadow-sm shadow-emerald-600/20 transition whitespace-nowrap';
+        } else {
+          buttons[key].className =
+            'tab-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition whitespace-nowrap';
+        }
+      }
+
+      // Matikan kamera yang tidak sedang dipakai saat berpindah tab agar lampu kamera tidak menyala terus
+      if (tabName !== 'absensi') {
+        stopAbsensiCamera();
+      }
+      if (tabName !== 'enroll') {
+        stopEnrollCamera();
+      }
+    }
+
+    /**
+     * Kontrol Kamera Webcam (Absensi & Enroll)
+     */
+    async function startCamera(videoEl, placeholderEl, guideEl, onStarted) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('Browser tidak mendukung akses kamera (getUserMedia).');
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: 'user',
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
+        audio: false,
+      });
+
+      videoEl.srcObject = stream;
+      videoEl.classList.remove('hidden');
+      if (placeholderEl) placeholderEl.classList.add('hidden');
+      if (guideEl) guideEl.classList.remove('hidden');
+      if (onStarted) onStarted();
+
+      return stream;
+    }
+
+    function stopCameraStream(stream, videoEl, placeholderEl, guideEl) {
+      if (stream) {
+        stream.getTracks().forEach((track) => track.stop());
+      }
+      if (videoEl) {
+        videoEl.srcObject = null;
+        videoEl.classList.add('hidden');
+      }
+      if (guideEl) guideEl.classList.add('hidden');
+      if (placeholderEl) placeholderEl.classList.remove('hidden');
+    }
+
+    function captureFrameAsFile(videoEl, canvasEl, filename = 'capture.jpg') {
+      const width = videoEl.videoWidth || 640;
+      const height = videoEl.videoHeight || 480;
+      canvasEl.width = width;
+      canvasEl.height = height;
+
+      const ctx = canvasEl.getContext('2d');
+      ctx.drawImage(videoEl, 0, 0, width, height);
+
+      return new Promise((resolve, reject) => {
+        canvasEl.toBlob(
+          (blob) => {
+            if (!blob) {
+              reject(new Error('Gagal menangkap frame gambar dari kamera.'));
+              return;
+            }
+            const file = new File([blob], filename, { type: 'image/jpeg' });
+            resolve(file);
+          },
+          'image/jpeg',
+          0.92
+        );
+      });
+    }
+
+    /**
+     * Logika Tab Absensi Wajah
+     */
+    function setAbsensiSourceMode(mode) {
+      const isCamera = mode === 'camera';
+      $('absensiCameraBox').classList.toggle('hidden', !isCamera);
+      $('absensiUploadBox').classList.toggle('hidden', isCamera);
+
+      if (isCamera) {
+        $('absensiSourceCameraBtn').className =
+          'py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-sm transition';
+        $('absensiSourceUploadBtn').className =
+          'py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition';
+      } else {
+        stopAbsensiCamera();
+        $('absensiSourceUploadBtn').className =
+          'py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-sm transition';
+        $('absensiSourceCameraBtn').className =
+          'py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition';
+      }
+    }
+
+    function stopAbsensiCamera() {
+      stopAutoCapture();
+      stopCameraStream(
+        state.absensiStream,
+        $('absensiVideo'),
+        $('absensiCameraPlaceholder'),
+        $('absensiFrameGuide')
+      );
+      state.absensiStream = null;
+      $('snapAbsensiCamBtn').disabled = true;
+      $('stopAbsensiCamBtn').disabled = true;
+    }
+
+    function startAutoCapture() {
+      stopAutoCapture();
+      if (!state.absensiStream) {
+        $('autoCaptureStatus').textContent = 'Nyalakan kamera terlebih dahulu untuk menggunakan auto-capture.';
+        $('autoCaptureStatus').classList.remove('hidden');
+        return;
+      }
+
+      $('autoCaptureStatus').textContent = 'Auto-capture aktif: mengambil & mengirim foto setiap 4 detik...';
+      $('autoCaptureStatus').classList.remove('hidden');
+
+      state.autoCaptureTimer = setInterval(async () => {
+        if (!state.absensiStream || state.activeTab !== 'absensi') return;
+        try {
+          const file = await captureFrameAsFile(
+            $('absensiVideo'),
+            $('absensiCaptureCanvas'),
+            `auto-absensi-${Date.now()}.jpg`
+          );
+          state.absensiFile = file;
+          await submitAbsensi(true);
+        } catch (err) {
+          console.warn('Auto-capture error:', err);
+        }
+      }, 4000);
+    }
+
+    function stopAutoCapture() {
+      if (state.autoCaptureTimer) {
+        clearInterval(state.autoCaptureTimer);
+        state.autoCaptureTimer = null;
+      }
+      if (!$('autoCaptureToggle').checked) {
+        $('autoCaptureStatus').classList.add('hidden');
+      }
+    }
+
+    function handleAbsensiFileSelected(file) {
+      if (!file) return;
+      if (!file.type.startsWith('image/')) {
+        renderAlertBox('absensiLocalError', {
+          title: 'Format File Tidak Sesuai',
+          detail: 'Silakan pilih file gambar (JPG, PNG, WEBP).',
+          tips: [],
+        });
+        return;
+      }
+
+      renderAlertBox('absensiLocalError', null);
+      state.absensiFile = file;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        $('absensiUploadPreview').src = e.target.result;
+        $('absensiUploadPreviewWrap').classList.remove('hidden');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function renderAbsensiResult(payload, waktuSholat) {
+      $('absensiResultEmpty').classList.add('hidden');
+      const card = $('absensiResultCard');
+      card.classList.remove('hidden');
+
+      const similarityRaw =
+        payload?.similarity ??
+        payload?.score ??
+        payload?.match_score ??
+        payload?.confidence ??
+        null;
+      const similarityNum = similarityRaw !== null && similarityRaw !== undefined ? Number(similarityRaw) : null;
+
+      const isSuccess =
+        payload?.status === 'success' ||
+        payload?.status === 'matched' ||
+        payload?.matched === true ||
+        payload?.recorded === true ||
+        (similarityNum !== null && !Number.isNaN(similarityNum) && similarityNum >= SIMILARITY_THRESHOLD);
+
+      const santriName =
+        payload?.nama_santri ||
+        payload?.nama ||
+        payload?.santri_nama ||
+        payload?.santri?.Nama ||
+        payload?.santri?.nama ||
+        (isSuccess ? 'Santri Terverifikasi' : 'Tidak Dikenali');
+
+      const santriId =
+        payload?.santri_id ??
+        payload?.ID ??
+        payload?.id ??
+        payload?.santri?.ID ??
+        payload?.santri?.id ??
+        '-';
+
+      const { timeStr } = getNowWibParts();
+      const message =
+        payload?.message ||
+        payload?.detail ||
+        (isSuccess
+          ? `Absensi sholat ${waktuSholat} berhasil dicatat.`
+          : `Wajah belum memenuhi ambang batas similarity (${SIMILARITY_THRESHOLD}).`);
+
+      if (isSuccess) {
+        card.className =
+          'rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 sm:p-5 space-y-3.5 transition-all';
+        $('resultStatusBadge').className =
+          'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-600 text-white';
+        $('resultStatusBadge').textContent = 'BERHASIL TERCATAT';
+        $('resultMessageText').className = 'text-xs sm:text-sm font-medium text-emerald-800 dark:text-emerald-200';
+      } else {
+        card.className =
+          'rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 p-4 sm:p-5 space-y-3.5 transition-all';
+        $('resultStatusBadge').className =
+          'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-600 text-white';
+        $('resultStatusBadge').textContent = 'BELUM TERVERIFIKASI';
+        $('resultMessageText').className = 'text-xs sm:text-sm font-medium text-amber-800 dark:text-amber-200';
+      }
+
+      $('resultSantriName').textContent = santriName;
+      $('resultSantriMeta').textContent = `ID Santri: ${santriId}`;
+      $('resultWaktuSholat').textContent = waktuSholat;
+      $('resultTimestampWib').textContent = `${timeStr} WIB`;
+      $('resultMessageText').textContent = message;
+
+      if (similarityNum !== null && !Number.isNaN(similarityNum)) {
+        const clampedPct = Math.max(0, Math.min(100, similarityNum * 100));
+        $('resultSimilarityScore').textContent = similarityNum.toFixed(4);
+        $('resultSimilarityBar').style.width = `${clampedPct}%`;
+        $('resultSimilarityBar').className =
+          similarityNum >= SIMILARITY_THRESHOLD
+            ? 'h-full rounded-full bg-emerald-500 transition-all duration-300'
+            : 'h-full rounded-full bg-amber-500 transition-all duration-300';
+      } else {
+        $('resultSimilarityScore').textContent = '-';
+        $('resultSimilarityBar').style.width = '0%';
+      }
+
+      // Tambahkan ke riwayat sesi lokal
+      addSessionHistoryItem({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        success: isSuccess,
+        santriName,
+        santriId,
+        similarity: similarityNum !== null && !Number.isNaN(similarityNum) ? similarityNum.toFixed(4) : '-',
+        waktuSholat,
+        timeWib: `${timeStr} WIB`,
+      });
+    }
+
+    function addSessionHistoryItem(item) {
+      state.sessionHistory.unshift(item);
+      if (state.sessionHistory.length > 30) {
+        state.sessionHistory = state.sessionHistory.slice(0, 30);
+      }
+      try {
+        sessionStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(state.sessionHistory));
+      } catch (_) {}
+      renderSessionHistory();
+    }
+
+    function loadSessionHistory() {
+      try {
+        const raw = sessionStorage.getItem(STORAGE_KEYS.HISTORY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) state.sessionHistory = parsed;
+        }
+      } catch (_) {}
+      renderSessionHistory();
+    }
+
+    function renderSessionHistory() {
+      const container = $('sessionHistoryList');
+      if (!state.sessionHistory.length) {
+        container.innerHTML = `
+          <div class="text-xs text-slate-400 text-center py-6 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
+            Belum ada riwayat absensi pada sesi ini.
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = state.sessionHistory
+        .map(
+          (row) => `
+          <div class="flex items-center justify-between gap-3 p-3 rounded-xl border ${
+            row.success
+              ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200/70 dark:border-emerald-900/60'
+              : 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-200/70 dark:border-amber-900/60'
+          }">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full shrink-0 ${row.success ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
+                <span class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
+                  ${escapeHtml(row.santriName)}
+                </span>
+              </div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 pl-4">
+                ${escapeHtml(row.waktuSholat)} • Score: <span class="font-semibold tabular-nums">${escapeHtml(row.similarity)}</span>
+              </div>
+            </div>
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+              ${escapeHtml(row.timeWib)}
+            </div>
+          </div>
+        `
+        )
+        .join('');
+    }
+
+    async function submitAbsensi(isSilentAuto = false) {
+      if (!state.absensiFile) {
+        if (!isSilentAuto) {
+          renderAlertBox('absensiLocalError', {
+            title: 'Foto Belum Dipilih atau Diambil',
+            detail: 'Ambil foto dari kamera atau pilih file foto terlebih dahulu sebelum mengirim absensi.',
+            tips: [],
+          });
+        }
+        return;
+      }
+
+      const waktuSholat = $('waktuSholatSelect').value;
+      renderAlertBox('absensiLocalError', null);
+
+      $('submitAbsensiBtn').disabled = true;
+      $('submitAbsensiSpinner').classList.remove('hidden');
+      $('submitAbsensiText').textContent = 'Memverifikasi Wajah...';
+
+      try {
+        const formData = new FormData();
+        formData.append('file', state.absensiFile, state.absensiFile.name || 'wajah.jpg');
+        formData.append('waktu_sholat', waktuSholat);
+
+        const res = await fetch(`${state.apiUrl}/absensi/wajah`, {
+          method: 'POST',
+          body: formData,
+        });
+
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok) {
+          const detailMsg = data?.detail || data?.message || `HTTP ${res.status} (${res.statusText})`;
+          throw new Error(detailMsg);
+        }
+
+        renderAbsensiResult(data, waktuSholat);
+      } catch (err) {
+        if (!isSilentAuto) {
+          const friendly = buildFriendlyErrorMessage(err, 'verifikasi absensi wajah');
+          renderAlertBox('absensiLocalError', friendly, 'error');
+        }
+      } finally {
+        $('submitAbsensiBtn').disabled = false;
+        $('submitAbsensiSpinner').classList.add('hidden');
+        $('submitAbsensiText').textContent = 'Kirim & Verifikasi Absensi';
+      }
+    }
+
+    /**
+     * Logika Tab Enroll Wajah Santri
+     */
+    function populateEnrollSantriSelect(preselectId = '') {
+      const query = ($('enrollSearchInput').value || '').trim().toLowerCase();
+      const selectEl = $('enrollSantriSelect');
+      const currentVal = preselectId || selectEl.value;
+
+      const filtered = state.santriList.filter((item, idx) => {
+        const id = extractSantriId(item, idx).toLowerCase();
+        const name = extractSantriName(item).toLowerCase();
+        return !query || id.includes(query) || name.includes(query);
+      });
+
+      if (!filtered.length) {
+        selectEl.innerHTML = `<option value="">-- Tidak ada santri yang cocok --</option>`;
+        return;
+      }
+
+      selectEl.innerHTML = filtered
+        .map((item, idx) => {
+          const id = extractSantriId(item, idx);
+          const name = extractSantriName(item);
+          const selected = currentVal && String(currentVal) === id ? 'selected' : '';
+          return `<option value="${escapeHtml(id)}" ${selected}>${escapeHtml(name)} (ID: ${escapeHtml(id)})</option>`;
+        })
+        .join('');
+    }
+
+    function addEnrollFiles(newFiles) {
+      renderAlertBox('enrollLocalError', null);
+      const list = Array.from(newFiles || []).filter((f) => f && f.type && f.type.startsWith('image/'));
+
+      if (!list.length) {
+        renderAlertBox('enrollLocalError', {
+          title: 'File Gambar Tidak Valid',
+          detail: 'Pastikan file yang dipilih berformat gambar (JPG, PNG, WEBP).',
+          tips: [],
+        });
+        return;
+      }
+
+      const availableSlots = 3 - state.enrollFiles.length;
+      if (availableSlots <= 0) {
+        renderAlertBox('enrollLocalError', {
+          title: 'Batas Maksimal 3 Foto Tercapai',
+          detail: 'Hapus salah satu foto terlebih dahulu jika ingin mengganti foto enroll.',
+          tips: [],
+        });
+        return;
+      }
+
+      const toAdd = list.slice(0, availableSlots);
+      state.enrollFiles.push(...toAdd);
+      if (list.length > availableSlots) {
+        renderAlertBox('enrollLocalError', {
+          title: 'Sebagian Foto Diabaikan',
+          detail: `Hanya ${availableSlots} foto yang ditambahkan karena maksimal enroll adalah 3 foto per pengiriman.`,
+          tips: [],
+        }, 'warning');
+      }
+
+      renderEnrollPreviews();
+    }
+
+    function removeEnrollFile(index) {
+      state.enrollFiles.splice(index, 1);
+      renderEnrollPreviews();
+    }
+
+    function renderEnrollPreviews() {
+      $('enrollSelectedCountBadge').textContent = `${state.enrollFiles.length} / 3 dipilih`;
+      const grid = $('enrollPreviewGrid');
+
+      if (!state.enrollFiles.length) {
+        grid.innerHTML = `
+          <div class="col-span-3 flex items-center justify-center text-xs text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl py-6">
+            Belum ada foto dipilih
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = '';
+      state.enrollFiles.forEach((file, idx) => {
+        const card = document.createElement('div');
+        card.className = 'relative aspect-square rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-950 group';
+
+        const img = document.createElement('img');
+        img.alt = `Foto enroll ${idx + 1}`;
+        img.className = 'w-full h-full object-cover';
+
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.textContent = '✕';
+        removeBtn.title = 'Hapus foto';
+        removeBtn.className =
+          'absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-slate-900/80 text-white text-xs font-bold flex items-center justify-center hover:bg-rose-600 transition';
+        removeBtn.addEventListener('click', () => removeEnrollFile(idx));
+
+        card.appendChild(img);
+        card.appendChild(removeBtn);
+        grid.appendChild(card);
+      });
+    }
+
+    function stopEnrollCamera() {
+      stopCameraStream(state.enrollStream, $('enrollVideo'), $('enrollCamPlaceholder'), null);
+      state.enrollStream = null;
+      $('snapEnrollCamBtn').disabled = true;
+      $('stopEnrollCamBtn').disabled = true;
+    }
+
+    async function submitEnroll() {
+      const santriId = $('enrollSantriSelect').value;
+      renderAlertBox('enrollLocalError', null);
+      $('enrollResultBox').classList.add('hidden');
+
+      if (!santriId) {
+        renderAlertBox('enrollLocalError', {
+          title: 'Santri Belum Dipilih',
+          detail: 'Silakan pilih santri target terlebih dahulu sebelum mendaftarkan wajah.',
+          tips: [],
+        });
+        return;
+      }
+
+      if (!state.enrollFiles.length) {
+        renderAlertBox('enrollLocalError', {
+          title: 'Foto Wajah Kosong',
+          detail: 'Pilih 1 sampai 3 foto wajah santri terlebih dahulu.',
+          tips: [],
+        });
+        return;
+      }
+
+      $('submitEnrollBtn').disabled = true;
+      $('submitEnrollSpinner').classList.remove('hidden');
+
+      try {
+        const formData = new FormData();
+        // Mengirimkan field 'files' untuk multi-file serta 'file' jika backend menerima tunggal
+        state.enrollFiles.forEach((file, idx) => {
+          const fname = file.name || `enroll-${idx + 1}.jpg`;
+          formData.append('files', file, fname);
+          if (idx === 0) {
+            formData.append('file', file, fname);
+          }
+        });
+
+        const res = await fetch(`${state.apiUrl}/santri/${encodeURIComponent(santriId)}/enroll`, {
+          method: 'POST',
+          body: formData,
+        });
+
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok) {
+          const detailMsg = data?.detail || data?.message || `HTTP ${res.status} (${res.statusText})`;
+          throw new Error(detailMsg);
+        }
+
+        $('enrollResultBox').classList.remove('hidden');
+        $('enrollResultTitle').textContent = `Enroll Wajah Berhasil (Santri ID: ${santriId})`;
+        $('enrollResultDesc').textContent =
+          data?.message || `${state.enrollFiles.length} foto wajah telah diproses dan dikirim ke backend.`;
+        $('enrollResultRaw').textContent = JSON.stringify(data, null, 2);
+      } catch (err) {
+        const friendly = buildFriendlyErrorMessage(err, 'pendaftaran wajah santri');
+        renderAlertBox('enrollLocalError', friendly, 'error');
+      } finally {
+        $('submitEnrollBtn').disabled = false;
+        $('submitEnrollSpinner').classList.add('hidden');
+      }
+    }
+
+    /**
+     * Logika Tab Daftar Santri
+     */
+    function renderSantriTable() {
+      const query = ($('santriTableSearch').value || '').trim().toLowerCase();
+      const tbody = $('santriTableBody');
+
+      const filtered = state.santriList.filter((item, idx) => {
+        const id = extractSantriId(item, idx).toLowerCase();
+        const name = extractSantriName(item).toLowerCase();
+        const meta = extractSantriMeta(item).toLowerCase();
+        return !query || id.includes(query) || name.includes(query) || meta.includes(query);
+      });
+
+      if (!filtered.length) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="4" class="py-8 px-4 text-center text-xs sm:text-sm text-slate-400">
+              ${state.santriList.length ? 'Tidak ada data santri sesuai pencarian.' : 'Belum ada data santri di tabel Data_Santri.'}
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = filtered
+        .map((item, idx) => {
+          const id = extractSantriId(item, idx);
+          const name = extractSantriName(item);
+          const meta = extractSantriMeta(item);
+
+          return `
+            <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition">
+              <td class="py-3 px-4 font-mono text-xs font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                ${escapeHtml(id)}
+              </td>
+              <td class="py-3 px-4 font-semibold text-slate-900 dark:text-white">
+                ${escapeHtml(name)}
+              </td>
+              <td class="py-3 px-4 text-xs text-slate-500 dark:text-slate-400">
+                ${escapeHtml(meta)}
+              </td>
+              <td class="py-3 px-4 text-right whitespace-nowrap">
+                <button
+                  type="button"
+                  data-enroll-id="${escapeHtml(id)}"
+                  class="quick-enroll-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/70 transition"
+                >
+                  <span>🪪</span>
+                  <span>Enroll Wajah</span>
+                </button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      // Pasang event pintas ke tab Enroll dengan santri terpilih
+      tbody.querySelectorAll('.quick-enroll-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const targetId = btn.getAttribute('data-enroll-id') || '';
+          populateEnrollSantriSelect(targetId);
+          switchTab('enroll');
+        });
+      });
+    }
+
+    /**
+     * Inisialisasi Event Listeners & Siklus Hidup Aplikasi
+     */
+    function bindEvents() {
+      // Tema gelap/terang
+      $('themeToggleBtn').addEventListener('click', () => {
+        const isDark = document.documentElement.classList.contains('dark');
+        applyTheme(isDark ? 'light' : 'dark');
+      });
+
+      // Simpan URL API & Refresh
+      $('saveApiUrlBtn').addEventListener('click', () => {
+        const clean = normalizeBaseUrl($('apiUrlInput').value);
+        state.apiUrl = clean;
+        $('apiUrlInput').value = clean;
+        try {
+          localStorage.setItem(STORAGE_KEYS.API_URL, clean);
+        } catch (_) {}
+        refreshAllStatusAndSantri();
+      });
+
+      $('refreshStatusBtn').addEventListener('click', () => {
+        refreshAllStatusAndSantri();
+      });
+
+      // Tab navigasi
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          switchTab(btn.getAttribute('data-tab'));
+        });
+      });
+
+      // Mode sumber gambar Absensi
+      $('absensiSourceCameraBtn').addEventListener('click', () => setAbsensiSourceMode('camera'));
+      $('absensiSourceUploadBtn').addEventListener('click', () => setAbsensiSourceMode('upload'));
+
+      // Kamera Absensi
+      $('startAbsensiCamBtn').addEventListener('click', async () => {
+        renderAlertBox('absensiLocalError', null);
+        try {
+          $('absensiCapturedPreview').classList.add('hidden');
+          $('retakeAbsensiCamBtn').classList.add('hidden');
+          state.absensiStream = await startCamera(
+            $('absensiVideo'),
+            $('absensiCameraPlaceholder'),
+            $('absensiFrameGuide'),
+            () => {
+              $('snapAbsensiCamBtn').disabled = false;
+              $('stopAbsensiCamBtn').disabled = false;
+            }
+          );
+          if ($('autoCaptureToggle').checked) {
+            startAutoCapture();
+          }
+        } catch (err) {
+          renderAlertBox('absensiLocalError', buildFriendlyErrorMessage(err, 'mengaktifkan kamera'), 'error');
+        }
+      });
+
+      $('snapAbsensiCamBtn').addEventListener('click', async () => {
+        if (!state.absensiStream) return;
+        try {
+          const file = await captureFrameAsFile(
+            $('absensiVideo'),
+            $('absensiCaptureCanvas'),
+            `absensi-${Date.now()}.jpg`
+          );
+          state.absensiFile = file;
+
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            $('absensiCapturedPreview').src = e.target.result;
+            $('absensiCapturedPreview').classList.remove('hidden');
+            $('absensiVideo').classList.add('hidden');
+            $('absensiFrameGuide').classList.add('hidden');
+            $('retakeAbsensiCamBtn').classList.remove('hidden');
+          };
+          reader.readAsDataURL(file);
+        } catch (err) {
+          renderAlertBox('absensiLocalError', buildFriendlyErrorMessage(err, 'mengambil foto kamera'), 'error');
+        }
+      });
+
+      $('retakeAbsensiCamBtn').addEventListener('click', () => {
+        state.absensiFile = null;
+        $('absensiCapturedPreview').classList.add('hidden');
+        $('retakeAbsensiCamBtn').classList.add('hidden');
+        if (state.absensiStream) {
+          $('absensiVideo').classList.remove('hidden');
+          $('absensiFrameGuide').classList.remove('hidden');
+        }
+      });
+
+      $('stopAbsensiCamBtn').addEventListener('click', () => {
+        stopAbsensiCamera();
+      });
+
+      $('autoCaptureToggle').addEventListener('change', (e) => {
+        if (e.target.checked) {
+          startAutoCapture();
+        } else {
+          stopAutoCapture();
+        }
+      });
+
+      // Upload File Absensi (klik & drag-and-drop)
+      $('absensiDropZone').addEventListener('click', () => $('absensiFileInput').click());
+      $('absensiFileInput').addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleAbsensiFileSelected(e.target.files[0]);
+        }
+      });
+
+      ['dragenter', 'dragover'].forEach((evtName) => {
+        $('absensiDropZone').addEventListener(evtName, (e) => {
+          e.preventDefault();
+          $('absensiDropZone').classList.add('border-emerald-500', 'bg-emerald-50/40');
+        });
+      });
+
+      ['dragleave', 'drop'].forEach((evtName) => {
+        $('absensiDropZone').addEventListener(evtName, (e) => {
+          e.preventDefault();
+          $('absensiDropZone').classList.remove('border-emerald-500', 'bg-emerald-50/40');
+        });
+      });
+
+      $('absensiDropZone').addEventListener('drop', (e) => {
+        const dropped = e.dataTransfer?.files?.[0];
+        if (dropped) handleAbsensiFileSelected(dropped);
+      });
+
+      $('clearAbsensiUploadBtn').addEventListener('click', () => {
+        state.absensiFile = null;
+        $('absensiFileInput').value = '';
+        $('absensiUploadPreview').src = '';
+        $('absensiUploadPreviewWrap').classList.add('hidden');
+      });
+
+      // Kirim Absensi
+      $('submitAbsensiBtn').addEventListener('click', () => submitAbsensi(false));
+
+      // Bersihkan riwayat sesi
+      $('clearHistoryBtn').addEventListener('click', () => {
+        state.sessionHistory = [];
+        try {
+          sessionStorage.removeItem(STORAGE_KEYS.HISTORY);
+        } catch (_) {}
+        renderSessionHistory();
+      });
+
+      // Enroll Santri: pencarian & pilih
+      $('enrollSearchInput').addEventListener('input', () => populateEnrollSantriSelect());
+
+      // Enroll Kamera
+      $('startEnrollCamBtn').addEventListener('click', async () => {
+        renderAlertBox('enrollLocalError', null);
+        try {
+          state.enrollStream = await startCamera(
+            $('enrollVideo'),
+            $('enrollCamPlaceholder'),
+            null,
+            () => {
+              $('snapEnrollCamBtn').disabled = false;
+              $('stopEnrollCamBtn').disabled = false;
+            }
+          );
+        } catch (err) {
+          renderAlertBox('enrollLocalError', buildFriendlyErrorMessage(err, 'mengaktifkan kamera enroll'), 'error');
+        }
+      });
+
+      $('snapEnrollCamBtn').addEventListener('click', async () => {
+        if (!state.enrollStream) return;
+        try {
+          const file = await captureFrameAsFile(
+            $('enrollVideo'),
+            $('enrollCaptureCanvas'),
+            `enroll-${Date.now()}.jpg`
+          );
+          addEnrollFiles([file]);
+        } catch (err) {
+          renderAlertBox('enrollLocalError', buildFriendlyErrorMessage(err, 'mengambil foto enroll'), 'error');
+        }
+      });
+
+      $('stopEnrollCamBtn').addEventListener('click', () => stopEnrollCamera());
+
+      // Enroll File Input & Drag-Drop
+      $('enrollDropZone').addEventListener('click', () => $('enrollFileInput').click());
+      $('enrollFileInput').addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length) {
+          addEnrollFiles(e.target.files);
+          e.target.value = '';
+        }
+      });
+
+      $('enrollDropZone').addEventListener('dragover', (e) => {
+        e.preventDefault();
+        $('enrollDropZone').classList.add('border-emerald-500');
+      });
+
+      $('enrollDropZone').addEventListener('dragleave', () => {
+        $('enrollDropZone').classList.remove('border-emerald-500');
+      });
+
+      $('enrollDropZone').addEventListener('drop', (e) => {
+        e.preventDefault();
+        $('enrollDropZone').classList.remove('border-emerald-500');
+        if (e.dataTransfer?.files?.length) {
+          addEnrollFiles(e.dataTransfer.files);
+        }
+      });
+
+      $('clearEnrollFilesBtn').addEventListener('click', () => {
+        state.enrollFiles = [];
+        renderEnrollPreviews();
+      });
+
+      $('submitEnrollBtn').addEventListener('click', () => submitEnroll());
+
+      // Pencarian Daftar Santri
+      $('santriTableSearch').addEventListener('input', () => renderSantriTable());
+
+      // Bersihkan stream kamera saat halaman ditutup
+      window.addEventListener('beforeunload', () => {
+        stopAbsensiCamera();
+        stopEnrollCamera();
+      });
+    }
+
+    function initApp() {
+      initTheme();
+
+      // Muat URL API tersimpan jika ada
+      try {
+        const savedUrl = localStorage.getItem(STORAGE_KEYS.API_URL);
+        if (savedUrl) state.apiUrl = normalizeBaseUrl(savedUrl);
+      } catch (_) {}
+      $('apiUrlInput').value = state.apiUrl;
+
+      // Atur jam WIB & saran waktu sholat awal
+      updateLiveClockAndSuggestion();
+      const { totalMinutes } = getNowWibParts();
+      $('waktuSholatSelect').value = suggestPrayerTimeWib(totalMinutes);
+      setInterval(updateLiveClockAndSuggestion, 1000);
+
+      loadSessionHistory();
+      bindEvents();
+      refreshAllStatusAndSantri();
+    }
+
+    document.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
